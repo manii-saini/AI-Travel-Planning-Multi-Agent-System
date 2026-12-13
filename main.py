@@ -194,33 +194,66 @@ app = graph.compile(checkpointer=checkpointer)
 
 
 if __name__ == "__main__":
-    if config_error:
-        raise ValueError(config_error)
+    def _running_in_streamlit() -> bool:
+        try:
+            from streamlit.runtime.scriptrunner import get_script_run_ctx
 
-    config = {
-        "configurable": {
-            "thread_id": "user_aarohi"
+            if get_script_run_ctx() is not None:
+                return True
+        except Exception:
+            pass
+
+        try:
+            import streamlit as st
+
+            return bool(st.runtime.exists())
+        except Exception:
+            return False
+
+    if _running_in_streamlit():
+        # Streamlit Cloud can be configured to launch main.py directly.
+        # Execute the UI module on every rerun (a plain `import` would be
+        # cached by Python and the UI would stop updating after one run).
+        import runpy
+        import sys
+        from pathlib import Path
+
+        # Let frontend's `from main import app` reuse this module so the
+        # graph is not built a second time.
+        sys.modules["main"] = sys.modules[__name__]
+
+        runpy.run_path(
+            str(Path(__file__).with_name("frontend.py")),
+            run_name="__main__",
+        )
+    else:
+        if config_error:
+            raise ValueError(config_error)
+
+        config = {
+            "configurable": {
+                "thread_id": "user_aarohi"
+            }
         }
-    }
 
-    user_input = input("Enter travel request: ")
+        user_input = input("Enter travel request: ")
 
-    result = app.invoke(
-        {
-            "messages": [
-                HumanMessage(content=user_input)
-            ],
-            "user_query": user_input,
-            "flight_results": "",
-            "train_results": "",
-            "hotel_results": "",
-            "itinerary": "",
-            "llm_calls": 0
-        },
-        config=config
-    )
+        result = app.invoke(
+            {
+                "messages": [
+                    HumanMessage(content=user_input)
+                ],
+                "user_query": user_input,
+                "flight_results": "",
+                "train_results": "",
+                "hotel_results": "",
+                "itinerary": "",
+                "llm_calls": 0
+            },
+            config=config
+        )
 
-    print("\nFINAL RESPONSE:\n")
+        print("\nFINAL RESPONSE:\n")
 
-    for msg in result["messages"]:
-        print(msg.content)
+        for msg in result["messages"]:
+            print(msg.content)

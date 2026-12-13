@@ -71,6 +71,7 @@ AI Travel Planning System/
 ├── main.py                  # LangGraph graph, agents, LLM setup, CLI entry point
 ├── frontend.py              # Streamlit UI (hero, live pipeline, PDF export)
 ├── tools/
+│   ├── config.py            # Reads .env or Streamlit secrets
 │   ├── qrail_tool.py        # QRAIL flight/train API + fallbacks
 │   ├── flight_tool.py       # Re-exports search_flights
 │   ├── train_tool.py        # Re-exports search_trains
@@ -78,6 +79,8 @@ AI Travel Planning System/
 ├── tests/
 │   └── test_qrail_tool.py   # Smoke tests for flight/train tools
 ├── travel_plans/            # Generated PDF/Markdown plans
+├── .streamlit/
+│   └── secrets.toml.example # Template for local / Cloud secrets
 ├── requirements.txt
 └── .env                     # Local secrets (git-ignored)
 ```
@@ -107,7 +110,6 @@ source .venv/bin/activate
 
 ```bash
 pip install -r requirements.txt
-pip install requests   # required by tools/qrail_tool.py, not listed in requirements.txt
 ```
 
 ### 4. Configure environment variables
@@ -131,8 +133,11 @@ AVIATIONSTACK_API_KEY=your_aviationstack_key_here
 
 > `AVIATION_API_KEY` is also accepted as an alias for `AVIATIONSTACK_API_KEY`.
 >
-> On Streamlit Cloud, add the same values under **App settings → Secrets**
-> (e.g. `GROQ_API_KEY = "gsk_..."`).
+> On Streamlit Cloud, add the same values under **Manage app → Settings → Secrets**
+> (e.g. `GROQ_API_KEY = "gsk_..."`). Every value must be wrapped in quotes.
+>
+> Set the app's **Main file path** to `frontend.py`. If it points at
+> `main.py`, the app detects Streamlit and renders the UI automatically.
 
 **Never commit your `.env` file.** It is already excluded via `.gitignore`.
 
@@ -218,7 +223,6 @@ The tests in `tests/test_qrail_tool.py` verify that `search_flights` and `search
 - The compiled graph uses an **in-memory `MemorySaver`** checkpointer, so memory resets when the process restarts. The optional PostgreSQL checkpointer (`langgraph-checkpoint-postgres`) is a dependency but not currently wired in.
 - Flight/train results depend on provider keys and licensing; without them the app falls back to web search or returns a clear message.
 - Generated content can be incomplete or inaccurate — always verify prices, schedules, and bookings with the provider.
-- `requests` is imported by the tools but not listed in `requirements.txt`; install it separately (see above).
 
 ---
 
