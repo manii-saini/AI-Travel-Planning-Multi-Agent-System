@@ -8,9 +8,8 @@
 
 # main.py
 
-import os
-from typing import TypedDict, Annotated
 import operator
+from typing import TypedDict, Annotated
 
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
@@ -26,33 +25,40 @@ from langchain_groq import ChatGroq
 from tools.tavily_tool import tavily_search
 from tools.flight_tool import search_flights
 from tools.train_tool import search_trains
-from dotenv import load_dotenv
-load_dotenv()
+from tools.config import get_secret, secrets_parse_error
 
 
-# LLM
-api_key = os.getenv("GROQ_API_KEY", "").strip().strip('"').strip("'")
+# LLM config — read from .env locally or Streamlit secrets on Cloud.
+api_key = get_secret("GROQ_API_KEY")
+model_name = get_secret("GROQ_MODEL") or "openai/gpt-oss-20b"
+
+config_error = ""
 if not api_key:
-    try:
-        import streamlit as st
-
-        api_key = str(st.secrets.get("GROQ_API_KEY", "")).strip().strip('"').strip("'")
-    except Exception:
-        pass
-if api_key.upper().startswith("GROQ_"):
-    api_key = api_key.split("_", 1)[1].strip()
-if not api_key:
-    raise ValueError(
-        "Missing GROQ_API_KEY. Set it in .env locally, or add it in Streamlit Cloud: App settings > Secrets as GROQ_API_KEY=\"gsk_...\"."
+    config_error = (
+        "Missing GROQ_API_KEY. Add it to your .env file locally, or in "
+        "Streamlit Cloud open your app -> Manage app -> Settings -> Secrets "
+        'and add: GROQ_API_KEY = "gsk_..."'
     )
-if not api_key.startswith("gsk_"):
-    raise ValueError("Invalid GROQ_API_KEY. Expected a Groq API key starting with 'gsk_'.")
+elif not api_key.startswith("gsk_"):
+    config_error = (
+        "GROQ_API_KEY looks invalid. A Groq API key must start with 'gsk_'. "
+        "Update the value in .env or Streamlit app Secrets."
+    )
 
-model_name = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
-llm = ChatGroq(
-    model=model_name,
-    api_key=api_key
-)
+if config_error and secrets_parse_error():
+    config_error += (
+        " Note: your Streamlit secrets file could not be parsed — make sure "
+        "every value is wrapped in quotes."
+    )
+
+# Don't crash on import inside Streamlit; the UI shows `config_error` instead.
+llm = None if config_error else ChatGroq(model=model_name, api_key=api_key)
+
+
+def _require_llm():
+    if llm is None:
+        raise RuntimeError(config_error or "LLM is not configured.")
+    return llm
 
 # State
 class TravelState(TypedDict):
@@ -120,7 +126,7 @@ def itinerary_agent(state: TravelState):
     {state['hotel_results']}
     """
 
-    response = llm.invoke([
+    response = _require_llm().invoke([
         SystemMessage(
             content="You are an expert travel planner"
         ),
@@ -152,7 +158,7 @@ def final_agent(state: TravelState):
     {state['itinerary']}
     """
 
-    response = llm.invoke([
+    response = _require_llm().invoke([
         HumanMessage(content=final_prompt)
     ])
 
@@ -188,6 +194,9 @@ app = graph.compile(checkpointer=checkpointer)
 
 
 if __name__ == "__main__":
+    if config_error:
+        raise ValueError(config_error)
+
     config = {
         "configurable": {
             "thread_id": "user_aarohi"

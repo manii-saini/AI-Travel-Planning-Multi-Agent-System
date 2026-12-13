@@ -5,7 +5,7 @@ from io import BytesIO
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from langchain_core.messages import HumanMessage
-from main import app
+from main import app, config_error
 
 st.set_page_config(
     page_title="AI Travel Booking System",
@@ -302,6 +302,29 @@ div[data-testid="stDownloadButton"] > button {
 }
 </style>
 """, unsafe_allow_html=True)
+
+# ── Configuration guard ───────────────────────────────────────────────────────
+# Show a friendly setup screen instead of Streamlit's redacted traceback.
+if config_error:
+    st.error("⚙️ This app needs an API key before it can run.")
+    st.markdown(
+        "On **Streamlit Cloud**: open your app → **Manage app** → "
+        "**Settings** → **Secrets**, paste the values below, save, then "
+        "click **Reboot app**. Locally, put the same values in a `.env` file."
+    )
+    st.code(
+        'GROQ_API_KEY = "gsk_your_key_here"\n'
+        'GROQ_MODEL = "openai/gpt-oss-20b"\n'
+        'TAVILY_API_KEY = "tvly-your_key_here"\n'
+        'QRAIL_API_KEY = "your_qrail_key_here"\n'
+        'AVIATIONSTACK_API_KEY = "your_aviationstack_key_here"',
+        language="toml",
+    )
+    st.caption(
+        "Secrets must be flat TOML keys and every value must be wrapped in "
+        "quotes. If you already added them, reboot the app so it reloads."
+    )
+    st.stop()
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────
 with st.sidebar:

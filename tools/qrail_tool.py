@@ -1,14 +1,10 @@
-import os
 from typing import Any
 
 import requests
-from dotenv import load_dotenv
 
+from tools.config import get_secret
 from tools.tavily_tool import tavily_search
 
-load_dotenv()
-
-QRAIL_API_KEY = os.getenv("QRAIL_API_KEY")
 QRAIL_BASE_URLS = [
     "https://api.qrail.io",
     "https://api.qrail.app",
@@ -16,7 +12,6 @@ QRAIL_BASE_URLS = [
     "https://api.qrail.ai",
     "https://qrail.io/api",
 ]
-AVIATIONSTACK_API_KEY = os.getenv("AVIATIONSTACK_API_KEY") or os.getenv("AVIATION_API_KEY")
 
 
 def _normalize_items(payload: Any):
@@ -118,7 +113,8 @@ def _format_train(item: Any) -> str:
 
 
 def _request_transport(kind: str, query: str, *, route: str = "search") -> str:
-    if not QRAIL_API_KEY:
+    qrail_key = get_secret("QRAIL_API_KEY")
+    if not qrail_key:
         return f"{kind.title()} API key is missing. Please set QRAIL_API_KEY in your .env file."
 
     endpoints = []
@@ -135,8 +131,8 @@ def _request_transport(kind: str, query: str, *, route: str = "search") -> str:
         )
 
     headers = {
-        "Authorization": f"Bearer {QRAIL_API_KEY}",
-        "X-API-Key": QRAIL_API_KEY,
+        "Authorization": f"Bearer {qrail_key}",
+        "X-API-Key": qrail_key,
         "Accept": "application/json",
     }
 
@@ -147,7 +143,7 @@ def _request_transport(kind: str, query: str, *, route: str = "search") -> str:
                 params={
                     "q": query,
                     "query": query,
-                    "api_key": QRAIL_API_KEY,
+                    "api_key": qrail_key,
                     "type": kind,
                     "route": route,
                 },
@@ -186,12 +182,13 @@ def _request_transport(kind: str, query: str, *, route: str = "search") -> str:
 
 
 def _fallback_flights(query: str) -> str:
-    if not AVIATIONSTACK_API_KEY:
+    api_key = get_secret("AVIATIONSTACK_API_KEY") or get_secret("AVIATION_API_KEY")
+    if not api_key:
         return "Flight API key is missing. Please set AVIATIONSTACK_API_KEY or AVIATION_API_KEY in your .env file."
 
     url = "http://api.aviationstack.com/v1/flights"
     params = {
-        "access_key": AVIATIONSTACK_API_KEY,
+        "access_key": api_key,
         "limit": 5,
         "flight_status": "scheduled",
     }

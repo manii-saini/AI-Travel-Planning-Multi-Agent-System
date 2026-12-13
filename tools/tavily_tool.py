@@ -1,31 +1,25 @@
 from tavily import TavilyClient
-import os
-from dotenv import load_dotenv
 
-load_dotenv()
+from tools.config import get_secret
 
 
-# https://www.tavily.com/ 
-# Signup and login, On dashboard- > under api keys you will see the default key.
+# https://www.tavily.com/
+# Signup and login, On dashboard -> under api keys you will see the default key.
 # Use that or click on + to create new one. Then save it in .env file
-
-client = TavilyClient(
-    api_key=os.getenv("TAVILY_API_KEY")
-)
-
-# test it
-#################################
-# response = client.search(
-    # query="Best hotels in Dubai"
-# )
-
-# print(response)
-
-####################################
-
+# (or in Streamlit Cloud: Manage app -> Settings -> Secrets).
 
 
 def tavily_search(query):
+    """Search the web with Tavily and return a short, readable summary."""
+    api_key = get_secret("TAVILY_API_KEY")
+    if not api_key:
+        return (
+            "Tavily API key is missing. Set TAVILY_API_KEY in your .env file "
+            "or in Streamlit app Secrets."
+        )
+
+    client = TavilyClient(api_key=api_key)
+
     response = client.search(
         query=query,
         max_results=5
@@ -44,6 +38,3 @@ def tavily_search(query):
         results.append(f"{i}. **{title}**\n   {url}\n   {snippet}")
 
     return "\n\n".join(results)
-    
-    
-    
