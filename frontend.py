@@ -4,7 +4,7 @@ from datetime import datetime
 from io import BytesIO
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from main import app, config_error
 
 st.set_page_config(
@@ -408,6 +408,23 @@ AGENT_META = {
     "final_agent":     ("🧠", "Final Agent"),
 }
 
+
+def _as_text(content) -> str:
+    """Normalize message/content payloads to displayable text."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and "text" in item:
+                parts.append(str(item["text"]))
+            else:
+                parts.append(str(item))
+        return "\n".join(parts)
+    return str(content or "")
+
 if generate:
     if not user_query.strip():
         st.warning("Please describe your trip first.")
@@ -420,50 +437,62 @@ if generate:
         st.markdown("<div class='sec-head'><span>🤖 Agent Pipeline — Live</span></div>",
                     unsafe_allow_html=True)
 
-        for chunk in app.stream(
-            {
-                "messages": [HumanMessage(content=user_query)],
-                "user_query": user_query,
-                "flight_results": "",
-                "train_results": "",
-                "hotel_results": "",
-                "itinerary": "",
-                "llm_calls": 0,
-            },
-            config=config,
-            stream_mode="updates",
-        ):
-            for node_name, state_update in chunk.items():
-                icon, label = AGENT_META.get(node_name, ("🔧", node_name))
+        try:
+            for chunk in app.stream(
+                {
+                    "messages": [HumanMessage(content=user_query)],
+                    "user_query": user_query,
+                    "flight_results": "",
+                    "train_results": "",
+                    "hotel_results": "",
+                    "itinerary": "",
+                    "final_plan": "",
+                    "llm_calls": 0,
+                    "agent_trace": [],
+                },
+                config=config,
+                stream_mode="updates",
+            ):
+                for node_name, state_update in chunk.items():
+                    icon, label = AGENT_META.get(node_name, ("🔧", node_name))
 
-                with st.status(f"{icon}  {label}", state="complete", expanded=True):
-                    if node_name == "flight_agent":
-                        text = state_update.get("flight_results", "")
-                        collected["flight_results"] = text
-                        st.markdown(text or "_No flight data returned._")
+                    with st.status(f"{icon}  {label}", state="complete", expanded=True):
+                        if node_name == "flight_agent":
+                            text = state_update.get("flight_results", "")
+                            collected["flight_results"] = text
+                            st.markdown(text or "_No flight data returned._")
 
-                    elif node_name == "train_agent":
-                        text = state_update.get("train_results", "")
-                        collected["train_results"] = text
-                        st.markdown(text or "_No train data returned._")
+                        elif node_name == "train_agent":
+                            text = state_update.get("train_results", "")
+                            collected["train_results"] = text
+                            st.markdown(text or "_No train data returned._")
 
-                    elif node_name == "hotel_agent":
-                        text = state_update.get("hotel_results", "")
-                        collected["hotel_results"] = text
-                        st.markdown(text or "_No hotel data returned._")
+                        elif node_name == "hotel_agent":
+                            text = state_update.get("hotel_results", "")
+                            collected["hotel_results"] = text
+                            st.markdown(text or "_No hotel data returned._")
 
-                    elif node_name == "itinerary_agent":
-                        text = state_update.get("itinerary", "")
-                        collected["itinerary"] = text
-                        st.markdown(text or "_No itinerary generated._")
+                        elif node_name == "itinerary_agent":
+                            text = state_update.get("itinerary", "")
+                            collected["itinerary"] = text
+                            st.markdown(text or "_No itinerary generated._")
 
-                    elif node_name == "final_agent":
-                        msgs = state_update.get("messages", [])
-                        text = msgs[-1].content if msgs else ""
-                        collected["final_response"] = text
-                        st.markdown(text or "_No final response._")
+                        elif node_name == "final_agent":
+                            text = state_update.get("final_plan", "")
+                            if not text:
+                                msgs = state_update.get("messages", [])
+                                last = msgs[-1] if msgs else None
+                                if last is not None:
+                                    text = _as_text(getattr(last, "content", last))
+                            collected["final_response"] = text
+                            st.markdown(text or "_No final response._")
 
-                    collected["llm_calls"] = state_update.get("llm_calls", collected["llm_calls"])
+                        collected["llm_calls"] = collected["llm_calls"] + int(
+                            state_update.get("llm_calls", 0) or 0
+                        )
+        except Exception as exc:
+            st.error(f"The agent workflow failed: {exc}")
+            st.stop()
 
         # Metrics
         st.markdown(f"""
@@ -521,7 +550,7 @@ if generate:
             pdf.drawString(50, y, title)
             y -= 18
             pdf.setFont("Helvetica", 10)
-            lines = content.splitlines()
+            lines = str(content).splitlines()
             for line in lines:
                 if y < 60:
                     pdf.showPage()
